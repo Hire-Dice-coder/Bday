@@ -1,0 +1,1340 @@
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+
+// ============================================================================
+// CUSTOM SVG PATH DEFINITIONS (Ordered strictly per illustration sequence)
+// ============================================================================
+// ViewBox: -60 0 520 400 (Expanded width to give companion pandas plenty of room)
+const DRAWING_STEPS = [
+  // 1. Main Panda's ears and head
+  {
+    id: 'left-ear',
+    d: 'M 142 128 C 122 108, 102 125, 118 152',
+    stroke: '#171717',
+    strokeWidth: 4.5,
+    fill: '#171717',
+    duration: 420,
+    group: 'head',
+  },
+  {
+    id: 'right-ear',
+    d: 'M 258 128 C 278 108, 298 125, 282 152',
+    stroke: '#171717',
+    strokeWidth: 4.5,
+    fill: '#171717',
+    duration: 420,
+    group: 'head',
+  },
+  {
+    id: 'head-outline',
+    d: 'M 200 112 C 145 112, 114 146, 114 185 C 114 222, 148 242, 200 242 C 252 242, 286 222, 286 185 C 286 146, 255 112, 200 112 Z',
+    stroke: '#171717',
+    strokeWidth: 4,
+    fill: '#FFFFFF',
+    duration: 950,
+    group: 'head',
+  },
+
+  // 2. Face and eye patches
+  {
+    id: 'left-eye-patch',
+    d: 'M 164 166 C 148 164, 138 178, 144 192 C 150 204, 168 202, 176 190 C 182 180, 176 168, 164 166 Z',
+    stroke: '#171717',
+    strokeWidth: 3,
+    fill: '#171717',
+    duration: 450,
+    group: 'face',
+  },
+  {
+    id: 'right-eye-patch',
+    d: 'M 236 166 C 252 164, 262 178, 256 192 C 250 204, 232 202, 224 190 C 218 180, 224 168, 236 166 Z',
+    stroke: '#171717',
+    strokeWidth: 3,
+    fill: '#171717',
+    duration: 450,
+    group: 'face',
+  },
+  {
+    id: 'nose',
+    d: 'M 193 197 C 193 193, 207 193, 207 197 C 207 202, 202 205, 200 205 C 198 205, 193 202, 193 197 Z',
+    stroke: '#171717',
+    strokeWidth: 2.5,
+    fill: '#171717',
+    duration: 280,
+    group: 'face',
+  },
+  {
+    id: 'mouth',
+    d: 'M 189 211 Q 194.5 217 200 211 Q 205.5 217 211 211',
+    stroke: '#171717',
+    strokeWidth: 3,
+    fill: 'none',
+    duration: 360,
+    group: 'face',
+  },
+
+  // 3. Body and arms
+  {
+    id: 'body-outline',
+    d: 'M 142 234 C 116 258, 112 315, 134 342 C 154 362, 246 362, 266 342 C 288 315, 284 258, 258 234',
+    stroke: '#171717',
+    strokeWidth: 4,
+    fill: '#FFFFFF',
+    duration: 850,
+    group: 'body',
+  },
+  {
+    id: 'shoulder-band',
+    d: 'M 134 246 C 165 262, 235 262, 266 246',
+    stroke: '#171717',
+    strokeWidth: 8,
+    fill: 'none',
+    duration: 400,
+    group: 'body',
+  },
+
+  // 4. Paws and feet
+  {
+    id: 'left-arm-paw',
+    d: 'M 128 256 C 108 274, 116 304, 152 302 C 164 301, 166 286, 154 281',
+    stroke: '#171717',
+    strokeWidth: 3.8,
+    fill: '#171717',
+    duration: 450,
+    group: 'paws',
+  },
+  {
+    id: 'right-arm-paw',
+    d: 'M 272 256 C 292 274, 284 304, 248 302 C 236 301, 234 286, 246 281',
+    stroke: '#171717',
+    strokeWidth: 3.8,
+    fill: '#171717',
+    duration: 450,
+    group: 'paws',
+  },
+  {
+    id: 'left-foot',
+    d: 'M 136 332 C 114 334, 110 364, 138 368 C 162 371, 172 350, 158 336 Z',
+    stroke: '#171717',
+    strokeWidth: 3.8,
+    fill: '#171717',
+    duration: 450,
+    group: 'paws',
+  },
+  {
+    id: 'right-foot',
+    d: 'M 264 332 C 286 334, 290 364, 262 368 C 238 371, 228 350, 242 336 Z',
+    stroke: '#171717',
+    strokeWidth: 3.8,
+    fill: '#171717',
+    duration: 450,
+    group: 'paws',
+  },
+
+  // 5. Pink birthday cake
+  {
+    id: 'cake-plate',
+    d: 'M 146 314 Q 200 322 254 314',
+    stroke: '#171717',
+    strokeWidth: 3.5,
+    fill: 'none',
+    duration: 360,
+    group: 'cake',
+  },
+  {
+    id: 'cake-base',
+    d: 'M 158 274 L 158 308 C 158 313, 242 313, 242 308 L 242 274 Z',
+    stroke: '#171717',
+    strokeWidth: 3.5,
+    fill: '#F4A9C4',
+    duration: 680,
+    group: 'cake',
+  },
+  {
+    id: 'cake-frosting',
+    d: 'M 156 274 C 156 266, 244 266, 244 274 C 244 282, 234 286, 228 280 C 222 274, 214 288, 206 280 C 200 274, 192 288, 184 280 C 176 274, 168 286, 162 280 C 158 277, 156 276, 156 274 Z',
+    stroke: '#171717',
+    strokeWidth: 3,
+    fill: '#FFF5F8',
+    duration: 680,
+    group: 'cake',
+  },
+
+  // 6. Candles, rosy cheeks & companion mini pandas blowing party favors
+  {
+    id: 'candle-left',
+    d: 'M 180 268 L 180 248 L 186 248 L 186 268 Z',
+    stroke: '#171717',
+    strokeWidth: 2.5,
+    fill: '#FFF5F8',
+    duration: 280,
+    group: 'candles',
+  },
+  {
+    id: 'candle-center',
+    d: 'M 197 267 L 197 244 L 203 244 L 203 267 Z',
+    stroke: '#171717',
+    strokeWidth: 2.5,
+    fill: '#F4A9C4',
+    duration: 280,
+    group: 'candles',
+  },
+  {
+    id: 'candle-right',
+    d: 'M 214 268 L 214 248 L 220 248 L 220 268 Z',
+    stroke: '#171717',
+    strokeWidth: 2.5,
+    fill: '#FFF5F8',
+    duration: 280,
+    group: 'candles',
+  },
+  {
+    id: 'cheek-left',
+    d: 'M 136 202 Q 142 206 148 202',
+    stroke: '#F4A9C4',
+    strokeWidth: 3.5,
+    fill: 'none',
+    duration: 220,
+    group: 'details',
+  },
+  {
+    id: 'cheek-right',
+    d: 'M 252 202 Q 258 206 264 202',
+    stroke: '#F4A9C4',
+    strokeWidth: 3.5,
+    fill: 'none',
+    duration: 220,
+    group: 'details',
+  },
+
+  // Left Companion Mini Panda (with party hat & party blower facing main panda)
+  {
+    id: 'mini-left-ears',
+    d: 'M 10 236 C 0 225, -12 235, -2 250 M 64 236 C 74 225, 86 235, 76 250',
+    stroke: '#171717',
+    strokeWidth: 3.5,
+    fill: '#171717',
+    duration: 380,
+    group: 'companions',
+  },
+  {
+    id: 'mini-left-head',
+    d: 'M 37 228 C 6 228, -10 248, -10 272 C -10 294, 10 306, 37 306 C 64 306, 84 294, 84 272 C 84 248, 68 228, 37 228 Z',
+    stroke: '#171717',
+    strokeWidth: 3.2,
+    fill: '#FFFFFF',
+    duration: 550,
+    group: 'companions',
+  },
+  {
+    id: 'mini-left-hat',
+    d: 'M 24 229 L 37 202 L 50 229 Z',
+    stroke: '#171717',
+    strokeWidth: 2.5,
+    fill: '#F4A9C4',
+    duration: 300,
+    group: 'companions',
+  },
+  {
+    id: 'mini-left-body',
+    d: 'M 8 302 C -8 318, -6 352, 10 364 C 24 372, 50 372, 64 364 C 80 352, 82 318, 66 302',
+    stroke: '#171717',
+    strokeWidth: 3.2,
+    fill: '#FFFFFF',
+    duration: 500,
+    group: 'companions',
+  },
+  {
+    id: 'mini-left-eyes',
+    d: 'M 22 262 C 14 261, 10 270, 15 277 C 20 282, 28 280, 30 273 C 32 267, 28 263, 22 262 Z M 56 262 C 64 261, 68 270, 63 277 C 58 282, 50 280, 48 273 C 46 267, 50 263, 56 262 Z',
+    stroke: '#171717',
+    strokeWidth: 2.2,
+    fill: '#171717',
+    duration: 380,
+    group: 'companions',
+  },
+
+  // Right Companion Mini Panda (with party hat & bubble wand facing main panda)
+  {
+    id: 'mini-right-ears',
+    d: 'M 336 236 C 326 225, 314 235, 324 250 M 390 236 C 400 225, 412 235, 402 250',
+    stroke: '#171717',
+    strokeWidth: 3.5,
+    fill: '#171717',
+    duration: 380,
+    group: 'companions',
+  },
+  {
+    id: 'mini-right-head',
+    d: 'M 363 228 C 332 228, 316 248, 316 272 C 316 294, 336 306, 363 306 C 390 306, 410 294, 410 272 C 410 248, 394 228, 363 228 Z',
+    stroke: '#171717',
+    strokeWidth: 3.2,
+    fill: '#FFFFFF',
+    duration: 550,
+    group: 'companions',
+  },
+  {
+    id: 'mini-right-hat',
+    d: 'M 350 229 L 363 202 L 376 229 Z',
+    stroke: '#171717',
+    strokeWidth: 2.5,
+    fill: '#F4A9C4',
+    duration: 300,
+    group: 'companions',
+  },
+  {
+    id: 'mini-right-body',
+    d: 'M 334 302 C 318 318, 320 352, 336 364 C 350 372, 376 372, 390 364 C 406 352, 408 318, 392 302',
+    stroke: '#171717',
+    strokeWidth: 3.2,
+    fill: '#FFFFFF',
+    duration: 500,
+    group: 'companions',
+  },
+  {
+    id: 'mini-right-eyes',
+    d: 'M 344 262 C 336 261, 332 270, 337 277 C 342 282, 350 280, 352 273 C 354 267, 350 263, 344 262 Z M 378 262 C 386 261, 390 270, 385 277 C 380 282, 372 280, 370 273 C 368 267, 372 263, 378 262 Z',
+    stroke: '#171717',
+    strokeWidth: 2.2,
+    fill: '#171717',
+    duration: 380,
+    group: 'companions',
+  },
+];
+
+// ============================================================================
+// MAIN APPLICATION COMPONENT
+// ============================================================================
+export default function App() {
+  // Application phases: 'welcome' | 'drawing' | 'blowing' | 'revealed'
+  const [phase, setPhase] = useState('welcome');
+  const [nameInput, setNameInput] = useState('');
+  const [recipientName, setRecipientName] = useState('');
+  const [inputError, setInputError] = useState(false);
+
+  // Drawing animation state
+  const [currentStepIndex, setCurrentStepIndex] = useState(-1);
+  const [stepProgress, setStepProgress] = useState(0); // 0 to 1 for active path
+  const [penCoords, setPenCoords] = useState({ x: 480, y: 120, visible: false, angle: 28 });
+  const [pathLengths, setPathLengths] = useState({});
+
+  // Candle-blowing & companion pandas animation states
+  const [isBlinking, setIsBlinking] = useState(false);
+  const [isLeaning, setIsLeaning] = useState(false);
+  const [showPuff, setShowPuff] = useState(false);
+  const [candlesLit, setCandlesLit] = useState([true, true, true]);
+  const [showSmoke, setShowSmoke] = useState([false, false, false]);
+  const [showCompanionBlow, setShowCompanionBlow] = useState(false);
+
+  // Accessibility: detect reduced motion preference
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
+
+  // Refs for SVG path measurement & animation frame cleanup
+  const pathRefs = useRef({});
+  const animFrameRef = useRef(null);
+  const timeoutsRef = useRef([]);
+
+  // Check prefers-reduced-motion on mount
+  useEffect(() => {
+    const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    setPrefersReducedMotion(mediaQuery.matches);
+    const handler = (e) => setPrefersReducedMotion(e.matches);
+    mediaQuery.addEventListener('change', handler);
+    return () => mediaQuery.removeEventListener('change', handler);
+  }, []);
+
+  // Measure SVG path total lengths whenever illustration mounts
+  useEffect(() => {
+    if (phase !== 'welcome') {
+      const lengths = {};
+      DRAWING_STEPS.forEach((step) => {
+        const el = pathRefs.current[step.id];
+        if (el) {
+          lengths[step.id] = el.getTotalLength();
+        }
+      });
+      setPathLengths(lengths);
+    }
+  }, [phase]);
+
+  // Helper to clear all scheduled timeouts and animation frames
+  const clearAllTimers = useCallback(() => {
+    if (animFrameRef.current) {
+      cancelAnimationFrame(animFrameRef.current);
+      animFrameRef.current = null;
+    }
+    timeoutsRef.current.forEach((id) => clearTimeout(id));
+    timeoutsRef.current = [];
+  }, []);
+
+  useEffect(() => {
+    return () => clearAllTimers();
+  }, [clearAllTimers]);
+
+  // ============================================================================
+  // STEP 4: CANDLE-BLOWING & COMPANION PANDAS CELEBRATION SEQUENCE
+  // ============================================================================
+  const startCandleBlowingSequence = useCallback(() => {
+    setPhase('blowing');
+
+    const schedule = (fn, delay) => {
+      const id = setTimeout(fn, delay);
+      timeoutsRef.current.push(id);
+    };
+
+    if (prefersReducedMotion) {
+      setCandlesLit([false, false, false]);
+      setShowSmoke([true, true, true]);
+      setShowCompanionBlow(true);
+      schedule(() => setPhase('revealed'), 600);
+      return;
+    }
+
+    // 1. Cute double blink
+    schedule(() => setIsBlinking(true), 250);
+    schedule(() => setIsBlinking(false), 430);
+    schedule(() => setIsBlinking(true), 600);
+    schedule(() => setIsBlinking(false), 760);
+
+    // 2. Lean toward the cake & companion pandas start blowing party favors toward main panda
+    schedule(() => {
+      setIsLeaning(true);
+      setShowCompanionBlow(true);
+    }, 950);
+
+    // 3. Puff of air toward candles
+    schedule(() => setShowPuff(true), 1350);
+
+    // 4. Extinguish candles one by one + rising smoke curls
+    schedule(() => {
+      setCandlesLit([false, true, true]);
+      setShowSmoke([true, false, false]);
+    }, 1550);
+
+    schedule(() => {
+      setCandlesLit([false, false, true]);
+      setShowSmoke([true, true, false]);
+    }, 1780);
+
+    schedule(() => {
+      setCandlesLit([false, false, false]);
+      setShowSmoke([true, true, true]);
+      setShowPuff(false);
+    }, 2010);
+
+    // 5. Return upright while companion pandas keep blowing party streamers & bubbles
+    schedule(() => {
+      setIsLeaning(false);
+    }, 2350);
+
+    // 6. Reveal personalized birthday message
+    schedule(() => {
+      setPhase('revealed');
+    }, 2950);
+  }, [prefersReducedMotion]);
+
+  // ============================================================================
+  // STEP 2 & 3: SYNCHRONIZED INK-PEN DRAWING ANIMATION
+  // ============================================================================
+  const startDrawingExperience = useCallback(() => {
+    clearAllTimers();
+
+    // Reset all states cleanly
+    setPhase('drawing');
+    setCurrentStepIndex(-1);
+    setStepProgress(0);
+    setIsBlinking(false);
+    setIsLeaning(false);
+    setShowPuff(false);
+    setCandlesLit([true, true, true]);
+    setShowSmoke([false, false, false]);
+    setShowCompanionBlow(false);
+
+    if (prefersReducedMotion) {
+      setCurrentStepIndex(DRAWING_STEPS.length);
+      setStepProgress(1);
+      setPenCoords({ x: 480, y: 120, visible: false, angle: 28 });
+      const id = setTimeout(() => startCandleBlowingSequence(), 500);
+      timeoutsRef.current.push(id);
+      return;
+    }
+
+    // Slide ink pen in from the right toward the first path start point
+    setPenCoords({ x: 480, y: 100, visible: true, angle: 32 });
+
+    const introTimeout = setTimeout(() => {
+      const firstPath = pathRefs.current[DRAWING_STEPS[0].id];
+      if (firstPath) {
+        const startPt = firstPath.getPointAtLength(0);
+        setPenCoords({ x: startPt.x, y: startPt.y, visible: true, angle: 25 });
+      }
+    }, 80);
+    timeoutsRef.current.push(introTimeout);
+
+    // Begin sequential path drawing after pen glides into position
+    const startDrawTimeout = setTimeout(() => {
+      let stepIdx = 0;
+
+      const animateStep = () => {
+        if (stepIdx >= DRAWING_STEPS.length) {
+          // Drawing complete: glide pen away smoothly to the right
+          setCurrentStepIndex(DRAWING_STEPS.length);
+          setPenCoords((prev) => ({ ...prev, x: 490, y: 140, visible: false }));
+          const nextTimeout = setTimeout(() => {
+            startCandleBlowingSequence();
+          }, 420);
+          timeoutsRef.current.push(nextTimeout);
+          return;
+        }
+
+        const step = DRAWING_STEPS[stepIdx];
+        const pathEl = pathRefs.current[step.id];
+        const totalLen = pathEl ? pathEl.getTotalLength() : 100;
+        const duration = step.duration;
+        let startTime = null;
+
+        setCurrentStepIndex(stepIdx);
+        setStepProgress(0);
+
+        const tick = (timestamp) => {
+          if (!startTime) startTime = timestamp;
+          const elapsed = timestamp - startTime;
+          const rawT = Math.min(elapsed / duration, 1);
+          // Smooth easeInOutSine for organic hand-drawn feel
+          const easedT = -(Math.cos(Math.PI * rawT) - 1) / 2;
+
+          setStepProgress(easedT);
+
+          if (pathEl) {
+            try {
+              const pt = pathEl.getPointAtLength(easedT * totalLen);
+              const tilt = 22 + Math.sin(easedT * Math.PI) * 6;
+              setPenCoords({
+                x: pt.x,
+                y: pt.y,
+                visible: true,
+                angle: tilt,
+              });
+            } catch (err) {
+              // Fallback safe coordinates
+            }
+          }
+
+          if (rawT < 1) {
+            animFrameRef.current = requestAnimationFrame(tick);
+          } else {
+            stepIdx += 1;
+            const pauseId = setTimeout(() => {
+              animateStep();
+            }, 55);
+            timeoutsRef.current.push(pauseId);
+          }
+        };
+
+        animFrameRef.current = requestAnimationFrame(tick);
+      };
+
+      animateStep();
+    }, 650);
+
+    timeoutsRef.current.push(startDrawTimeout);
+  }, [clearAllTimers, prefersReducedMotion, startCandleBlowingSequence]);
+
+  // Handle Step 1 Form Submission
+  const handleFormSubmit = (e) => {
+    e.preventDefault();
+    const trimmed = nameInput.trim();
+    if (!trimmed) {
+      setInputError(true);
+      return;
+    }
+    setInputError(false);
+    setRecipientName(trimmed);
+    startDrawingExperience();
+  };
+
+  // Reset back to Welcome Screen to ask for a name again
+  const handleResetToWelcome = () => {
+    clearAllTimers();
+    setNameInput('');
+    setRecipientName('');
+    setInputError(false);
+    setCurrentStepIndex(-1);
+    setStepProgress(0);
+    setPhase('welcome');
+  };
+
+  // Ambient periodic blinking once revealed
+  useEffect(() => {
+    if (phase !== 'revealed' || prefersReducedMotion) return;
+    const interval = setInterval(() => {
+      setIsBlinking(true);
+      setTimeout(() => setIsBlinking(false), 180);
+    }, 4200);
+    return () => clearInterval(interval);
+  }, [phase, prefersReducedMotion]);
+
+  return (
+    <div className="min-h-screen w-full bg-[#FFFFFF] text-[#171717] flex flex-col items-center justify-center px-4 py-8 selection:bg-[#F4A9C4] selection:text-[#171717] overflow-x-hidden">
+      {/* Google Fonts & Custom Keyframe Styles */}
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Inter:wght@400;500;600&display=swap');
+
+        .font-sans-clean {
+          font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+        }
+
+        .font-handwritten {
+          font-family: 'Caveat', cursive;
+        }
+
+        @keyframes floatSlow {
+          0%, 100% { transform: translateY(0px); }
+          50% { transform: translateY(-4px); }
+        }
+
+        @keyframes companionBounce {
+          0%, 100% { transform: translateY(0px) rotate(0deg); }
+          50% { transform: translateY(-3px) rotate(1.5deg); }
+        }
+
+        @keyframes candleFlicker {
+          0%, 100% { transform: scale(1) rotate(-2deg); opacity: 0.95; }
+          33% { transform: scale(1.08, 0.94) rotate(2deg); opacity: 1; }
+          66% { transform: scale(0.95, 1.06) rotate(-1deg); opacity: 0.9; }
+        }
+
+        @keyframes smokeRise {
+          0% {
+            opacity: 0;
+            transform: translateY(0px) scale(0.7);
+          }
+          30% {
+            opacity: 0.65;
+          }
+          100% {
+            opacity: 0;
+            transform: translateY(-22px) scale(1.25);
+          }
+        }
+
+        @keyframes puffAir {
+          0% {
+            opacity: 0;
+            transform: translate(0, 0) scale(0.5);
+          }
+          40% {
+            opacity: 0.85;
+          }
+          100% {
+            opacity: 0;
+            transform: translate(0, 26px) scale(1.3);
+          }
+        }
+
+        @keyframes blowLeftToCenter {
+          0% {
+            opacity: 0;
+            transform: translate(0px, 0px) scale(0.5);
+          }
+          25% {
+            opacity: 1;
+          }
+          100% {
+            opacity: 0;
+            transform: translate(48px, -34px) scale(1.1);
+          }
+        }
+
+        @keyframes blowRightToCenter {
+          0% {
+            opacity: 0;
+            transform: translate(0px, 0px) scale(0.5);
+          }
+          25% {
+            opacity: 1;
+          }
+          100% {
+            opacity: 0;
+            transform: translate(-48px, -34px) scale(1.1);
+          }
+        }
+
+        @keyframes partyHornExtend {
+          0%, 100% { transform: scaleX(0.85); }
+          50% { transform: scaleX(1.15); }
+        }
+
+        @keyframes fadeUpIn {
+          from {
+            opacity: 0;
+            transform: translateY(14px);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
+
+        .animate-flicker {
+          animation: candleFlicker 0.9s infinite ease-in-out;
+          transform-origin: center bottom;
+        }
+
+        .animate-smoke {
+          animation: smokeRise 1.6s ease-out forwards;
+        }
+
+        .animate-puff {
+          animation: puffAir 0.75s ease-out forwards;
+        }
+
+        .animate-blow-left {
+          animation: blowLeftToCenter 2.2s infinite ease-out;
+        }
+
+        .animate-blow-right {
+          animation: blowRightToCenter 2.2s infinite ease-out;
+        }
+
+        .animate-horn {
+          animation: partyHornExtend 1.4s infinite ease-in-out;
+          transform-origin: left center;
+        }
+
+        .animate-fade-up {
+          animation: fadeUpIn 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        .panda-breathe {
+          animation: floatSlow 3.6s infinite ease-in-out;
+        }
+
+        .companion-bounce {
+          animation: companionBounce 2.8s infinite ease-in-out;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .animate-flicker,
+          .animate-smoke,
+          .animate-puff,
+          .animate-blow-left,
+          .animate-blow-right,
+          .animate-horn,
+          .panda-breathe,
+          .companion-bounce {
+            animation: none !important;
+          }
+        }
+      `}</style>
+
+      {/* ====================================================================
+          STEP 1 — WELCOME SCREEN
+         ==================================================================== */}
+      {phase === 'welcome' && (
+        <main className="w-full max-w-md mx-auto flex flex-col items-center text-center animate-fade-up px-2">
+          <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-[#FFF5F8] border border-[#F4A9C4]/40 mb-6">
+            <span className="text-xs font-sans-clean font-medium tracking-[0.16em] uppercase text-[#171717]">
+              A LITTLE SURPRISE FOR YOU
+            </span>
+          </div>
+
+          <h1 className="font-sans-clean text-3xl sm:text-4xl font-semibold tracking-tight text-[#171717] mb-3">
+            Who&apos;s the birthday girl?
+          </h1>
+
+          <p className="font-sans-clean text-sm sm:text-base text-[#171717]/70 mb-8 max-w-xs leading-relaxed">
+            Someone special deserves a little magic.
+          </p>
+
+          <form
+            onSubmit={handleFormSubmit}
+            className="w-full flex flex-col items-center gap-4"
+            noValidate
+          >
+            <div className="w-full">
+              <label htmlFor="birthday-name" className="sr-only">
+                Birthday girl&apos;s name
+              </label>
+              <input
+                id="birthday-name"
+                type="text"
+                value={nameInput}
+                onChange={(e) => {
+                  setNameInput(e.target.value);
+                  if (inputError) setInputError(false);
+                }}
+                placeholder="Enter her name..."
+                autoComplete="off"
+                autoFocus
+                className={`w-full px-5 py-3.5 rounded-full bg-[#FFF5F8] text-[#171717] placeholder-[#171717]/40 font-sans-clean text-base text-center border transition-colors focus:outline-none ${
+                  inputError
+                    ? 'border-[#171717] ring-2 ring-[#F4A9C4]'
+                    : 'border-[#F4A9C4]/60 focus:border-[#171717]'
+                }`}
+              />
+              {inputError && (
+                <p
+                  role="alert"
+                  className="mt-2 text-xs font-sans-clean text-[#171717]/80"
+                >
+                  Please enter a name to begin the surprise ✨
+                </p>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              className="w-full sm:w-auto min-w-[210px] px-8 py-3.5 rounded-full bg-[#F4A9C4] hover:bg-[#f096b7] active:scale-[0.98] text-[#171717] font-sans-clean font-medium text-base transition-all duration-200 cursor-pointer border border-[#171717]/10"
+            >
+              Make a wish ✨
+            </button>
+          </form>
+        </main>
+      )}
+
+      {/* ====================================================================
+          STEP 2, 3, 4, 5 & 6 — ILLUSTRATION CANVAS & BIRTHDAY REVEAL
+         ==================================================================== */}
+      {phase !== 'welcome' && (
+        <main className="w-full max-w-2xl mx-auto flex flex-col items-center justify-center text-center">
+          {/* Subtle Status Caption during Drawing */}
+          <div className="h-7 mb-1 flex items-center justify-center">
+            {phase === 'drawing' && (
+              <p className="font-sans-clean text-xs sm:text-sm tracking-wide text-[#171717]/65 animate-pulse">
+                Creating a little birthday magic...
+              </p>
+            )}
+            {phase === 'blowing' && (
+              <p className="font-sans-clean text-xs sm:text-sm tracking-wide text-[#171717]/65">
+                Make a wish...
+              </p>
+            )}
+          </div>
+
+          {/* Interactive Custom SVG Illustration Stage */}
+          <div className="relative w-full max-w-[360px] sm:max-w-[460px] aspect-[520/400] flex items-center justify-center select-none">
+            <svg
+              viewBox="-60 0 520 400"
+              className="w-full h-full overflow-visible"
+              role="img"
+              aria-label="Hand-drawn cute panda holding a pink birthday cake surrounded by two little party pandas"
+            >
+              {/* Soft subtle pink backdrop circle once revealed */}
+              <circle
+                cx="200"
+                cy="225"
+                r="148"
+                fill="#FFF5F8"
+                className={`transition-opacity duration-1000 ${
+                  phase === 'blowing' || phase === 'revealed'
+                    ? 'opacity-100'
+                    : 'opacity-0'
+                }`}
+              />
+
+              {/* Main Panda & Cake Group + Companion Pandas */}
+              <g
+                className={
+                  phase === 'blowing' || phase === 'revealed'
+                    ? 'panda-breathe'
+                    : ''
+                }
+                style={{
+                  transform: isLeaning
+                    ? 'translateY(6px) scale(1.015)'
+                    : 'translateY(0px) scale(1)',
+                  transformOrigin: '200px 260px',
+                  transition: 'transform 0.45s cubic-bezier(0.22, 1, 0.36, 1)',
+                }}
+              >
+                {/* Render all progressive SVG vector paths */}
+                {DRAWING_STEPS.map((step, idx) => {
+                  const len = pathLengths[step.id] || 300;
+                  const isCompleted = idx < currentStepIndex;
+                  const isActive = idx === currentStepIndex;
+                  const isUpcoming = idx > currentStepIndex;
+
+                  let strokeDashoffset = len;
+                  if (isCompleted) strokeDashoffset = 0;
+                  else if (isActive) strokeDashoffset = len * (1 - stepProgress);
+
+                  const showFill =
+                    step.fill !== 'none' &&
+                    (isCompleted || (isActive && stepProgress > 0.88));
+
+                  return (
+                    <path
+                      key={step.id}
+                      ref={(el) => {
+                        if (el) pathRefs.current[step.id] = el;
+                      }}
+                      d={step.d}
+                      stroke={step.stroke}
+                      strokeWidth={step.strokeWidth}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      fill={step.fill}
+                      fillOpacity={showFill ? 1 : 0}
+                      style={{
+                        strokeDasharray: len,
+                        strokeDashoffset: isUpcoming ? len : strokeDashoffset,
+                        opacity: isUpcoming ? 0 : 1,
+                        transition: 'fill-opacity 0.35s ease-out',
+                      }}
+                    />
+                  );
+                })}
+
+                {/* Expressive Main Panda Eyes (Appear right after eye patches are drawn) */}
+                {currentStepIndex >= 5 && (
+                  <g className="transition-opacity duration-300">
+                    {/* Left Eye */}
+                    {isBlinking ? (
+                      <path
+                        d="M 155 182 Q 162 187 169 182"
+                        stroke="#FFFFFF"
+                        strokeWidth="2.6"
+                        strokeLinecap="round"
+                        fill="none"
+                      />
+                    ) : (
+                      <g>
+                        <circle cx="162" cy="181" r="4.8" fill="#FFFFFF" />
+                        <circle cx="163.5" cy="179.5" r="1.8" fill="#171717" />
+                      </g>
+                    )}
+
+                    {/* Right Eye */}
+                    {isBlinking ? (
+                      <path
+                        d="M 231 182 Q 238 187 245 182"
+                        stroke="#FFFFFF"
+                        strokeWidth="2.6"
+                        strokeLinecap="round"
+                        fill="none"
+                      />
+                    ) : (
+                      <g>
+                        <circle cx="238" cy="181" r="4.8" fill="#FFFFFF" />
+                        <circle cx="236.5" cy="179.5" r="1.8" fill="#171717" />
+                      </g>
+                    )}
+                  </g>
+                )}
+
+                {/* Cake Decorative Sprinkles & Scallop Dots */}
+                {currentStepIndex >= 16 && (
+                  <g className="transition-opacity duration-500">
+                    <circle cx="174" cy="296" r="2.2" fill="#FFF5F8" />
+                    <circle cx="200" cy="298" r="2.2" fill="#FFF5F8" />
+                    <circle cx="226" cy="296" r="2.2" fill="#FFF5F8" />
+                    <line
+                      x1="186"
+                      y1="291"
+                      x2="190"
+                      y2="294"
+                      stroke="#171717"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                    />
+                    <line
+                      x1="212"
+                      y1="292"
+                      x2="215"
+                      y2="289"
+                      stroke="#171717"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                    />
+                  </g>
+                )}
+
+                {/* Left Mini Companion Panda Details (Eyes, Party Blower & Paws) */}
+                {currentStepIndex >= 25 && (
+                  <g className="companion-bounce">
+                    {/* Tiny eyes looking toward main panda */}
+                    <circle cx="22" cy="270" r="2.6" fill="#FFFFFF" />
+                    <circle cx="56" cy="270" r="2.6" fill="#FFFFFF" />
+                    {/* Rosy cheeks */}
+                    <circle cx="11" cy="282" r="3" fill="#F4A9C4" />
+                    <circle cx="66" cy="282" r="3" fill="#F4A9C4" />
+                    {/* Little paws */}
+                    <ellipse cx="14" cy="364" rx="11" ry="7" fill="#171717" />
+                    <ellipse cx="58" cy="364" rx="11" ry="7" fill="#171717" />
+                    {/* Party Hat Pom-pom */}
+                    <circle
+                      cx="37"
+                      cy="200"
+                      r="4"
+                      fill="#FFF5F8"
+                      stroke="#171717"
+                      strokeWidth="2"
+                    />
+                    {/* Party Blower Horn aimed toward main panda */}
+                    <g
+                      className={showCompanionBlow ? 'animate-horn' : ''}
+                      style={{ transformOrigin: '43px 287px' }}
+                    >
+                      <polygon
+                        points="43,285 68,274 71,283 45,290"
+                        fill="#F4A9C4"
+                        stroke="#171717"
+                        strokeWidth="2"
+                        strokeLinejoin="round"
+                      />
+                      <path
+                        d="M 69 278 Q 78 273 82 280"
+                        stroke="#171717"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        fill="none"
+                      />
+                    </g>
+                  </g>
+                )}
+
+                {/* Right Mini Companion Panda Details (Eyes, Bubble Wand & Paws) */}
+                {currentStepIndex >= 30 && (
+                  <g className="companion-bounce">
+                    {/* Tiny eyes looking toward main panda */}
+                    <circle cx="344" cy="270" r="2.6" fill="#FFFFFF" />
+                    <circle cx="378" cy="270" r="2.6" fill="#FFFFFF" />
+                    {/* Rosy cheeks */}
+                    <circle cx="334" cy="282" r="3" fill="#F4A9C4" />
+                    <circle cx="389" cy="282" r="3" fill="#F4A9C4" />
+                    {/* Little paws */}
+                    <ellipse cx="342" cy="364" rx="11" ry="7" fill="#171717" />
+                    <ellipse cx="386" cy="364" rx="11" ry="7" fill="#171717" />
+                    {/* Party Hat Pom-pom */}
+                    <circle
+                      cx="363"
+                      cy="200"
+                      r="4"
+                      fill="#FFF5F8"
+                      stroke="#171717"
+                      strokeWidth="2"
+                    />
+                    {/* Cute Bubble / Confetti Blower aimed toward main panda */}
+                    <path
+                      d="M 356 288 Q 348 294 342 288"
+                      stroke="#171717"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      fill="none"
+                    />
+                    <line
+                      x1="334"
+                      y1="322"
+                      x2="318"
+                      y2="294"
+                      stroke="#171717"
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                    />
+                    <circle
+                      cx="315"
+                      cy="289"
+                      r="6"
+                      fill="#FFF5F8"
+                      stroke="#171717"
+                      strokeWidth="2.2"
+                    />
+                  </g>
+                )}
+
+                {/* Candle Flames (Appear when candles are drawn, extinguish one by one) */}
+                {currentStepIndex >= 17 && (
+                  <g>
+                    {/* Left Flame */}
+                    {candlesLit[0] && (
+                      <g
+                        style={{ transformOrigin: '183px 244px' }}
+                        className="animate-flicker"
+                      >
+                        <path
+                          d="M 183 233 C 179 239, 179 245, 183 245 C 187 245, 187 239, 183 233 Z"
+                          fill="#F4A9C4"
+                          stroke="#171717"
+                          strokeWidth="1.6"
+                        />
+                      </g>
+                    )}
+                    {/* Center Flame */}
+                    {currentStepIndex >= 18 && candlesLit[1] && (
+                      <g
+                        style={{ transformOrigin: '200px 240px' }}
+                        className="animate-flicker"
+                      >
+                        <path
+                          d="M 200 228 C 195.5 235, 195.5 241, 200 241 C 204.5 241, 204.5 235, 200 228 Z"
+                          fill="#F4A9C4"
+                          stroke="#171717"
+                          strokeWidth="1.6"
+                        />
+                      </g>
+                    )}
+                    {/* Right Flame */}
+                    {currentStepIndex >= 19 && candlesLit[2] && (
+                      <g
+                        style={{ transformOrigin: '217px 244px' }}
+                        className="animate-flicker"
+                      >
+                        <path
+                          d="M 217 233 C 213 239, 213 245, 217 245 C 221 245, 221 239, 217 233 Z"
+                          fill="#F4A9C4"
+                          stroke="#171717"
+                          strokeWidth="1.6"
+                        />
+                      </g>
+                    )}
+                  </g>
+                )}
+
+                {/* Gentle Puff of Air from Main Panda's Mouth during Step 4 */}
+                {showPuff && (
+                  <g className="animate-puff">
+                    <path
+                      d="M 194 218 Q 190 226 196 232"
+                      stroke="#171717"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeDasharray="3 3"
+                      fill="none"
+                      opacity="0.55"
+                    />
+                    <path
+                      d="M 202 219 Q 204 228 200 235"
+                      stroke="#171717"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeDasharray="3 3"
+                      fill="none"
+                      opacity="0.65"
+                    />
+                    <path
+                      d="M 209 218 Q 213 225 208 231"
+                      stroke="#171717"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeDasharray="3 3"
+                      fill="none"
+                      opacity="0.55"
+                    />
+                  </g>
+                )}
+
+                {/* Animated Smoke Curls when Candles Go Out */}
+                {showSmoke[0] && (
+                  <path
+                    d="M 183 242 Q 179 235 184 229 Q 188 223 182 217"
+                    stroke="#171717"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    fill="none"
+                    className="animate-smoke"
+                  />
+                )}
+                {showSmoke[1] && (
+                  <path
+                    d="M 200 238 Q 205 231 199 224 Q 194 218 201 212"
+                    stroke="#171717"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    fill="none"
+                    className="animate-smoke"
+                  />
+                )}
+                {showSmoke[2] && (
+                  <path
+                    d="M 217 242 Q 221 235 216 229 Q 212 223 218 217"
+                    stroke="#171717"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    fill="none"
+                    className="animate-smoke"
+                  />
+                )}
+              </g>
+
+              {/* Companion Pandas Blowing Party Confetti, Streamers & Bubbles toward Main Panda */}
+              {showCompanionBlow && (
+                <g>
+                  {/* From Left Companion Panda toward Center Cake/Panda */}
+                  <circle
+                    cx="78"
+                    cy="272"
+                    r="4"
+                    fill="#F4A9C4"
+                    className="animate-blow-left"
+                    style={{ animationDelay: '0ms' }}
+                  />
+                  <rect
+                    x="82"
+                    y="262"
+                    width="7"
+                    height="3.5"
+                    rx="1.5"
+                    fill="#171717"
+                    className="animate-blow-left"
+                    style={{ animationDelay: '450ms' }}
+                  />
+                  <path
+                    d="M 75 266 L 80 260 L 84 267 Z"
+                    fill="#F4A9C4"
+                    className="animate-blow-left"
+                    style={{ animationDelay: '900ms' }}
+                  />
+                  <circle
+                    cx="85"
+                    cy="276"
+                    r="3.2"
+                    fill="#FFF5F8"
+                    stroke="#171717"
+                    strokeWidth="1.4"
+                    className="animate-blow-left"
+                    style={{ animationDelay: '1350ms' }}
+                  />
+
+                  {/* From Right Companion Panda toward Center Cake/Panda */}
+                  <circle
+                    cx="310"
+                    cy="282"
+                    r="5.5"
+                    fill="#FFF5F8"
+                    stroke="#171717"
+                    strokeWidth="1.5"
+                    className="animate-blow-right"
+                    style={{ animationDelay: '150ms' }}
+                  />
+                  <circle
+                    cx="306"
+                    cy="270"
+                    r="4"
+                    fill="#F4A9C4"
+                    className="animate-blow-right"
+                    style={{ animationDelay: '650ms' }}
+                  />
+                  <rect
+                    x="308"
+                    y="276"
+                    width="7"
+                    height="3.5"
+                    rx="1.5"
+                    fill="#171717"
+                    className="animate-blow-right"
+                    style={{ animationDelay: '1150ms' }}
+                  />
+                  <circle
+                    cx="312"
+                    cy="266"
+                    r="3.5"
+                    fill="#F4A9C4"
+                    className="animate-blow-right"
+                    style={{ animationDelay: '1600ms' }}
+                  />
+                </g>
+              )}
+
+              {/* ============================================================
+                  ANIMATED BLACK INK PEN (Synchronized with SVG Path Tip)
+                 ============================================================ */}
+              <g
+                style={{
+                  transform: `translate(${penCoords.x}px, ${penCoords.y}px) rotate(${penCoords.angle}deg)`,
+                  opacity: penCoords.visible ? 1 : 0,
+                  transition:
+                    currentStepIndex === -1
+                      ? 'transform 0.65s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease'
+                      : 'opacity 0.4s ease',
+                  pointerEvents: 'none',
+                }}
+              >
+                {/* Fine metal nib tip at (0, 0) */}
+                <polygon
+                  points="0,0 -4.5,-16 4.5,-16"
+                  fill="#FFF5F8"
+                  stroke="#171717"
+                  strokeWidth="2"
+                  strokeLinejoin="round"
+                />
+                <line
+                  x1="0"
+                  y1="0"
+                  x2="0"
+                  y2="-10"
+                  stroke="#171717"
+                  strokeWidth="1.2"
+                />
+                <circle cx="0" cy="-10.5" r="1.3" fill="#171717" />
+
+                {/* Grip Collar */}
+                <rect
+                  x="-5.5"
+                  y="-23"
+                  width="11"
+                  height="7"
+                  rx="1.5"
+                  fill="#F4A9C4"
+                  stroke="#171717"
+                  strokeWidth="2"
+                />
+
+                {/* Sleek Ink Black Pen Barrel */}
+                <path
+                  d="M -6.5 -23 L -8 -125 C -8 -131, 8 -131, 8 -125 L 6.5 -23 Z"
+                  fill="#171717"
+                  stroke="#171717"
+                  strokeWidth="2"
+                  strokeLinejoin="round"
+                />
+
+                {/* Minimal Soft Pink Accent Ring on Barrel */}
+                <rect
+                  x="-7.5"
+                  y="-112"
+                  width="15"
+                  height="4"
+                  fill="#F4A9C4"
+                />
+              </g>
+            </svg>
+          </div>
+
+          {/* ================================================================
+              STEP 5 & 6 — BIRTHDAY MESSAGE REVEAL & REPLAY BUTTON
+             ================================================================ */}
+          {phase === 'revealed' && (
+            <section
+              aria-live="polite"
+              className="w-full max-w-md mx-auto mt-2 flex flex-col items-center text-center animate-fade-up px-2"
+            >
+              <h2 className="font-sans-clean text-2xl sm:text-3xl font-semibold text-[#171717] tracking-tight mb-3">
+                Happy Birthday, {recipientName}! 🎀
+              </h2>
+
+              <p className="font-handwritten text-2xl sm:text-3xl text-[#171717] leading-snug mb-4">
+                Stay cute, keep shining &amp; enjoy your day! 🎂✨
+              </p>
+
+              {/* Step 6: Replay Button that returns to Welcome Screen to ask name again */}
+              <button
+                type="button"
+                onClick={handleResetToWelcome}
+                className="mt-3 px-4 py-2 rounded-full font-sans-clean text-sm font-medium text-[#171717]/75 hover:text-[#171717] hover:bg-[#FFF5F8] transition-colors cursor-pointer"
+              >
+                Watch the magic again ↻
+              </button>
+
+              {/* Footer Signature */}
+              <footer className="mt-8 pt-4 border-t border-[#FFF5F8] w-full">
+                <p className="font-sans-clean text-xs text-[#171717]/50 tracking-wide">
+                  Made just for you.
+                </p>
+              </footer>
+            </section>
+          )}
+        </main>
+      )}
+    </div>
+  );
+}
